@@ -1,0 +1,16 @@
+# data (never upload)
+data/
+*.avi
+*.mp4
+*.webm
+*.npy
+*.csv
+
+# model weights
+*.pt
+*.pth
+
+# python / notebook junk
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
