@@ -77,7 +77,7 @@ Run the notebook from top to bottom.
 
 Approximate execution times:
 - Face cropping: 6 minutes for 100 videos.
-- 5-fold training: around 1 hour on a T4 GPU.
+- 5-fold training: around 20 minutes on a T4 GPU.
 
 ## Reference
 
