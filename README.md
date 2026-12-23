@@ -51,10 +51,6 @@ The model currently performs worse than the mean baseline.
 
 Training loss decreased from 0.80 to 0.40 (normalized units), but test performance did not improve much. Looks like the model is overfitting, probably because there are only around 80 training subjects in each fold.
 
-A few observations:
-- Fold 1 performed noticeably better than the average across all 5 folds.
-- DBP has a smaller spread than SBP in this subset.
-
 ## Next Experiments
 
 - [ ] Add early stopping using a validation split within each training fold.
