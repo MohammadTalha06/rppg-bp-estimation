@@ -64,7 +64,7 @@ Looking at single folds, 04 was slightly below the baseline for SBP in 3 of 5 fo
 
 The baseline for 01 differs from the others because it is computed on different subjects (100 vs 600), so each model should be compared with the baseline in its own row.
 
-## Heart Rate check (why the model isn't learning)
+## Pulse check (why the model isn't learning)
 
 Since none of the BP models beat the mean baseline, I checked whether the pipeline can learn heart rate (HR), which should be much easier than BP. These checks use the setup of notebook 03 (600 subjects, MediaPipe crops, first ~21 s of each video).
 
