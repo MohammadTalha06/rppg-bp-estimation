@@ -49,18 +49,49 @@ Subject-wise 5-fold cross-validation. MAE in mmHg (lower is better). Baseline = 
 |---|---|---:|---|---:|---:|---:|---:|---:|
 | 01 | 3D ResNet (5 blocks) | 100 | Haar | 14.86 | 10.15 | 12.64 | 8.62 | ~20 min |
 | 02 | Same model, more data | 600 | MediaPipe | 11.58 | 7.36 | 11.27 | 7.05 | ~58 min |
+| 03 | + early stopping | 600 | MediaPipe | 11.45 | 7.22 | 11.28 | 7.04 | ~73 min |
+| 04 | Time kept (no temporal downsampling), random 10 s windows, augmentation | 600 | MediaPipe | 11.33 | 7.10 | 11.28 | 7.04 | ~78 min |
 
 **01 (baseline):** worse than the mean baseline by about 2 mmHg. Train loss went from 0.80 to 0.40 but test error didn't improve, so the model was overfitting with only ~80 training subjects per fold.
 
 **02 (600 subjects):** still slightly worse than the baseline on average, but the gap dropped from ~2 mmHg to ~0.3 mmHg, so more data mostly fixed the overfitting. In 3 of 5 folds the SBP MAE was a bit below the baseline. Train loss only went from 0.80 to ~0.70 and was still going down after 15 epochs, so the model probably needs to train longer now. That's the next experiment (early stopping with more epochs).
 
-The baselines differ between the two rows because they are computed on different subjects, so each model should be compared with the baseline in its own row.
+**03 (early stopping):** 15% of the training subjects in each fold used for validation, up to 40 epochs, patience 6. Small improvement: the gap to the baseline went from ~0.3 to ~0.17 mmHg. The best epoch was early in most folds (4, 5, 6, 11, 13), and the validation loss was noisy. So the overfitting is handled, but the model is still basically predicting the mean BP and hasn't really found a BP signal in the video.
+
+**04 (time kept):** the model no longer downsamples time (strides only in space, dilated convolutions in time for a ~4 s receptive field). Each training sample is a random 10 s window from the first 45 s of the video, with mirror, shift, brightness and colour-balance augmentation. Closest to the baseline so far (gap ~0.05 mmHg), but train loss barely moved (~0.81 to ~0.78), so the model isn't fitting the training data either. It stops memorizing but still doesn't find a BP signal, so fixing the architecture alone isn't enough for direct video -> BP with session-level labels.
+
+Looking at single folds, 04 was slightly below the baseline for SBP in 3 of 5 folds and for DBP in 2 of 5, but the differences are small (<0.3 mmHg) and cancel out on average, so this is most likely noise rather than a real improvement. A paired test per subject (model error vs baseline error) would confirm it.
+
+The baseline for 01 differs from the others because it is computed on different subjects (100 vs 600), so each model should be compared with the baseline in its own row.
+
+## Sanity checks (why the model isn't learning)
+
+Since none of the BP models beat the mean baseline, I checked whether the pipeline can learn heart rate (HR), which should be much easier than BP. These checks use the setup of notebook 03 (600 subjects, MediaPipe crops, first ~21 s of each video).
+
+| Check | MAE (bpm) | Mean baseline | Notes |
+|---|---:|---:|---|
+| Same model as 03, trained on the `pulse` column | 10.39 | 10.28 | no better than predicting the mean |
+| POS (classical method, no training) vs `pulse` | 9.86 | 10.27 | r = 0.45 |
+| `pulse` column vs HR from synchronized PPG | 6.73 | - | r = 0.72 |
+| POS vs HR from synchronized PPG | 5.98 | 9.95 | r = 0.55 |
+
+HR from the synchronized PPG (`ppg_sync`) is computed over the same frames used for the face crops, so it is the HR during the clips.
+
+What this shows:
+- The face crops do contain the pulse: POS, with no training, gets ~6 bpm error against the PPG-based HR.
+- The `pulse` label in `db.csv` differs from the HR during the clips by ~6.7 bpm on average, so it was probably measured at a different time. BP is likely the same (one cuff reading per session), which makes the labels noisy for short clips.
+- The 3D ResNet couldn't learn HR even though the pulse is there. Two likely reasons: the noisy session-level labels, and the model downsampling time from 128 to 8 steps, which blurs the heartbeat. Notebook 04 fixes the downsampling, but with session-level BP labels it still only learns the mean.
+
+So the next step is to train the model on the PPG waveform itself first (frame by frame, using `ppg_sync`), and only then predict BP from it.
 
 ## Next Experiments
 
-- [ ] Add early stopping using a validation split within each training fold (and train for more epochs).
+- [x] Add early stopping using a validation split within each training fold.
+- [x] Sanity check: HR prediction and POS (see above).
+- [x] Keep the time axis in the model (notebook 04).
 - [x] Increase the number of subjects (100 -> 600).
-- [ ] Try predicting the rPPG waveform first using PPG ground truth, followed by BP estimation.
+- [ ] 2 Stage Model check.
+- [ ] Paired statistical test (per subject) of model error vs baseline error.
 - [x] Try MediaPipe for face detection.
 - [ ] Compare with other models: PhysNet, PhysFormer and Mamba-based models.
 
@@ -76,12 +107,14 @@ Run each notebook from top to bottom.
 
 Approximate times:
 - Baseline (01): face cropping ~6 min for 100 videos, 5-fold training ~20 min.
-- 600 subjects (02): download + face cropping ~1 hour, 5-fold training ~58 min (~12 min per fold).
+- 600 subjects (02): download + face cropping ~2-3 hours, 5-fold training ~58 min (~12 min per fold).
+- Early stopping (03): download + cropping ~12 min (8 min download, 4 min crop), 5-fold training ~73 min.
+- Time kept (04): cropping 45 s per video (~12.6 GB of face crops), 5-fold training ~78 min (~85 s per epoch).
 
 Things I ran into with notebook 02:
 - 600 videos (~89 MB each) don't fit in Kaggle's 20 GB output folder, so each video is downloaded, cropped and deleted one at a time.
 - The old MediaPipe version doesn't install on Kaggle's Python anymore, so the notebook uses the newer MediaPipe Tasks API.
-- Loading MediaPipe and PyTorch in the same session crashed the kernel when training started. I restarted and trained on the saved face crops without loading MediaPipe. Next time I'll keep cropping and training in separate notebooks.
+- Loading MediaPipe and PyTorch in the same session crashed the kernel when training started. I restarted and trained on the saved face crops without loading MediaPipe. In notebook 03 the cropping runs as a separate Python process, which fixed it.
 
 ## Reference
 
